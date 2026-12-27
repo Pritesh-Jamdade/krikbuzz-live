@@ -71,6 +71,16 @@ function Login() {
               className="w-full rounded-xl border border-white/10 bg-[#080D18] px-4 py-3 text-white outline-none focus:border-[#B6F34A]"
               placeholder="Enter your password"
             />
+
+            <div className="flex justify-end">
+              <Link
+                to="/forgot-password"
+                className="text-sm text-blue-400 hover:text-blue-300"
+              >
+                Forgot Password?
+              </Link>
+            </div>
+
           </div>
 
           {error && (

@@ -35,10 +35,39 @@ const getMatchState = async (req, res, next) => {
       });
     }
 
-    const innings = await Innings.findOne({
+    const allInnings = await Innings.find({
       matchId: id,
-      inningsNumber: match.currentInnings,
-    }).lean();
+    })
+      .sort({ inningsNumber: 1 })
+      .lean();
+
+    if (allInnings.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Match innings not found",
+      });
+    }
+
+    const formattedInnings = allInnings.map((item) => {
+      const legalBalls = item.legalBalls || 0;
+
+      const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+
+      const runRate =
+        legalBalls > 0
+          ? Number((item.totalRuns / (legalBalls / 6)).toFixed(2))
+          : 0;
+
+      return {
+        ...item,
+        overs,
+        runRate,
+      };
+    });
+
+    const innings = formattedInnings.find(
+      (item) => item.inningsNumber === match.currentInnings
+    );
 
     if (!innings) {
       return res.status(404).json({
@@ -47,22 +76,11 @@ const getMatchState = async (req, res, next) => {
       });
     }
 
-    const legalBalls = innings.legalBalls || 0;
-    const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
-
-    const runRate =
-      legalBalls > 0
-        ? Number((innings.totalRuns / (legalBalls / 6)).toFixed(2))
-        : 0;
-
     return res.status(200).json({
       success: true,
       match,
-      innings: {
-        ...innings,
-        overs,
-        runRate,
-      },
+      innings,
+      allInnings: formattedInnings,
     });
   } catch (error) {
     next(error);
@@ -70,30 +88,37 @@ const getMatchState = async (req, res, next) => {
 };
 
 
+
 // GET /api/matches/:id/balls?since=0
+
 const getBalls = async (req, res, next) => {
   try {
     const { id } = req.params;
     const since = req.query.since ?? "0";
+    const limitValue = req.query.limit ?? "500";
 
-    // Validate sequence number
-    if (!/^\d+$/.test(since)) {
+    if (!/^\d+$/.test(since) || !/^\d+$/.test(limitValue)) {
       return res.status(400).json({
         success: false,
-        message: "since must be a non-negative integer"
+        message: "since and limit must be non-negative integers"
       });
     }
 
     const sinceSeq = Number(since);
+    const limit = Number(limitValue);
 
-    if (!Number.isSafeInteger(sinceSeq)) {
+    if (
+      !Number.isSafeInteger(sinceSeq) ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 1000
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid sequence number"
+        message: "Invalid sequence number or limit. Limit must be between 1 and 1000."
       });
     }
 
-    // Check whether match exists
     const matchExists = await Match.exists({ _id: id });
 
     if (!matchExists) {
@@ -103,23 +128,34 @@ const getBalls = async (req, res, next) => {
       });
     }
 
-    // Retrieve balls after the supplied sequence
     const balls = await Ball.find({
       matchId: id,
       seq: { $gt: sinceSeq }
     })
       .sort({ seq: 1 })
-      .limit(500)
+      .limit(limit)
       .lean();
+
+    const lastSeq = balls.length
+      ? balls[balls.length - 1].seq
+      : sinceSeq;
 
     return res.status(200).json({
       success: true,
-      balls
+      balls,
+      pagination: {
+        limit,
+        count: balls.length,
+        lastSeq,
+        hasMore: balls.length === limit
+      }
     });
+
   } catch (error) {
     next(error);
   }
 };
+
 
 module.exports = {
   getMatches,

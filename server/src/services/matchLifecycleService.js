@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const Match = require("../models/Match");
 const Innings = require("../models/Innings");
+const Ball = require("../models/Ball");
 
 const startSecondInnings = async (matchId) => {
   const session = await mongoose.startSession();
@@ -203,9 +204,16 @@ const resetDemoMatch = async (matchId) => {
         inningsNumber: 2
       }).session(session);
 
+      
+
       if (!firstInnings || !secondInnings) {
         throw new Error("Both innings must exist before reset");
       }
+
+      await Ball.deleteMany(
+        { matchId },
+        { session }
+      );
 
       const now = new Date();
 

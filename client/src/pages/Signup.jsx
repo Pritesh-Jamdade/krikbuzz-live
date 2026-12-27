@@ -13,20 +13,28 @@ function Signup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
 
-    try {
-      await signup({ name, email, password });
-      navigate("/match", { replace: true });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  
+
+  const handleSubmit = async (e) => {
+  e.preventDefault();
+
+  setError("");
+
+  setLoading(true);
+
+  try {
+    const data = await signup({ name, email, password });
+
+    navigate(`/verify-email?email=${encodeURIComponent(data.email || email.trim())}`);
+
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <main className="min-h-screen bg-[#080D18] flex items-center justify-center px-4">
@@ -95,6 +103,8 @@ function Signup() {
               {error}
             </p>
           )}
+
+      
 
           <button
             type="submit"

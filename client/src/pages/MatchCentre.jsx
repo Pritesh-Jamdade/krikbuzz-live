@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import matchService from "../services/matchService";
 
+// import OverPerformance from "../components/match/OverPerformance";
+
 function MatchCentre() {
   const [matchState, setMatchState] = useState(null);
   const [balls, setBalls] = useState([]);
@@ -10,107 +12,65 @@ function MatchCentre() {
   const [connection, setConnection] = useState("Connecting");
 
   const lastSeqRef = useRef(0);
-
   const pendingCommentaryRef = useRef(new Map());
 
-  
-useEffect(() => {
-  let active = true;
-  let socket = null;
-  let reconnectTimer = null;
-  let isConnecting = false;
+  useEffect(() => {
+    let active = true;
+    let socket = null;
+    let reconnectTimer = null;
 
-  const fetchMatchState = async () => {
-    try {
-      const data = await matchService.getMatchState("demo");
+    const fetchMatchState = async () => {
+      try {
+        const data = await matchService.getMatchState("demo");
 
-      if (!active) return null;
-
-      setMatchState(data);
-      setError("");
-
-      return data;
-    } catch (err) {
-      if (active) {
-        setError(err.message || "Unable to load match.");
-      }
-
-      return null;
-    } finally {
-      if (active) setLoading(false);
-    }
-  };
-
-  const scheduleReconnect = () => {
-    if (!active || reconnectTimer) return;
-
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      connectWebSocket();
-    }, 2000);
-  };
-
-  const connectWebSocket = async () => {
-    if (!active || isConnecting) return;
-
-    if (
-      socket &&
-      (socket.readyState === WebSocket.OPEN ||
-        socket.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
-
-    isConnecting = true;
-
-    const data = await fetchMatchState();
-
-    if (!active) {
-      isConnecting = false;
-      return;
-    }
-
-    if (!data) {
-      setConnection("Backend unavailable - retrying");
-      isConnecting = false;
-      scheduleReconnect();
-      return;
-    }
-
-    if (lastSeqRef.current === 0) {
-      lastSeqRef.current = Math.max(
-        0,
-        Number(data.match.nextSeq || 1) - 1
-      );
-    }
-
-    const token = sessionStorage.getItem("token");
-
-    if (!token) {
-      setConnection("Authentication required");
-      isConnecting = false;
-      return;
-    }
-
-    const WS_URL =
-      import.meta.env.VITE_WS_URL || "ws://localhost:5000/ws";
-
-    const params = new URLSearchParams({
-      matchId: "demo",
-      since: String(lastSeqRef.current),
-      token,
-    });
-
-    try {
-      socket = new WebSocket(
-        `${WS_URL}?${params.toString()}`
-      );
-
-      socket.onopen = () => {
         if (!active) return;
 
-        isConnecting = false;
-        setConnection("Connected");
+        setMatchState(data);
+        setError("");
+
+        return data;
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Unable to load match.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    const connectWebSocket = async () => {
+      const data = await fetchMatchState();
+
+      if (!active || !data) return;
+
+      if (lastSeqRef.current === 0) {
+        lastSeqRef.current = Math.max(
+          0,
+          Number(data.match.nextSeq || 1) - 1
+        );
+      }
+
+      const token = sessionStorage.getItem("token");
+
+      if (!token) {
+        setConnection("Authentication required");
+        return;
+      }
+
+      const WS_URL =
+        import.meta.env.VITE_WS_URL ||
+        "ws://localhost:5000/ws";
+
+      const params = new URLSearchParams({
+        matchId: "demo",
+        since: String(lastSeqRef.current),
+        token,
+      });
+
+      socket = new WebSocket(`${WS_URL}?${params.toString()}`);
+
+      socket.onopen = () => {
+        if (active) setConnection("Connected");
         console.log("WebSocket connected");
       };
 
@@ -187,73 +147,45 @@ useEffect(() => {
       socket.onclose = () => {
         if (!active) return;
 
-        socket = null;
-        isConnecting = false;
-
         setConnection("Reconnecting");
-        scheduleReconnect();
+
+        reconnectTimer = setTimeout(() => {
+          connectWebSocket();
+        }, 2000);
       };
 
       socket.onerror = (err) => {
         console.error("WebSocket connection error:", err);
-
-        if (socket) socket.close();
+        socket.close();
       };
-    } catch (err) {
-      console.error("WebSocket initialization failed:", err);
+    };
 
-      socket = null;
-      isConnecting = false;
+    connectWebSocket();
 
-      setConnection("Reconnecting");
-      scheduleReconnect();
-    }
-  };
+    return () => {
+      active = false;
+      clearTimeout(reconnectTimer);
 
-  connectWebSocket();
-
-  return () => {
-    active = false;
-
-    clearTimeout(reconnectTimer);
-
-    if (socket) {
-      socket.close();
-    }
-  };
-}, []);
-
+      if (socket) {
+        socket.close();
+      }
+    };
+  }, []);
 
   if (loading) {
     return <p className="p-6 text-gray-400">Loading live match...</p>;
   }
 
   if (!matchState) {
-  return (
-    <div className="p-6">
-      <p className="text-gray-400">
-        {loading
-          ? "Loading live match..."
-          : "Connecting to live match..."}
-      </p>
-
-      {error && (
-        <p className="mt-2 text-sm text-yellow-400">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
+    return <p className="p-6 text-red-400">{error}</p>;
+  }
 
   const { match, innings } = matchState;
 
   const getBallLabel = (ball) => {
     if (ball.isWicket) return "WICKET";
-
     if (ball.extras?.wides) return "WIDE";
     if (ball.extras?.noBalls) return "NO BALL";
-
     if (ball.totalRuns === 6) return "SIX";
     if (ball.totalRuns === 4) return "FOUR";
 
@@ -274,7 +206,6 @@ useEffect(() => {
         </p>
       </div>
 
-      {/* Connection status */}
       <div className="flex items-center gap-2 text-xs">
         <span
           className={`h-2 w-2 rounded-full ${
@@ -288,7 +219,6 @@ useEffect(() => {
         </span>
       </div>
 
-      {/* Scoreboard */}
       <div className="rounded-2xl border border-white/10 bg-[#111827] p-6">
         <div className="flex items-center justify-between">
           <p className="text-sm text-gray-400">LIVE MATCH</p>
@@ -327,9 +257,12 @@ useEffect(() => {
             </p>
           </div>
         </div>
+       {/* <OverPerformance
+  matchId="demo"
+  inningsList={matchState.allInnings || []}
+/> */}
       </div>
 
-      {/* Batting information */}
       <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
         <h3 className="font-semibold">Batting</h3>
 
@@ -351,7 +284,6 @@ useEffect(() => {
         </div>
       </div>
 
-      {/* Ball-by-ball feed */}
       <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
         <h3 className="font-semibold">Ball-by-ball commentary</h3>
 
@@ -375,14 +307,13 @@ useEffect(() => {
                     {getBallLabel(ball)}
                   </p>
 
-                 <p className="mt-1 text-xs text-gray-400">
-                  {ball.commentaryStatus === "PENDING"
-                    ? "Generating AI commentary..."
-                    : ball.commentaryStatus === "FAILED"
-                    ? "AI commentary temporarily unavailable."
-                    : ball.commentary || "Delivery recorded."}
-                </p>
-
+                  <p className="mt-1 text-xs text-gray-400">
+                    {ball.commentaryStatus === "PENDING"
+                      ? "Generating AI commentary..."
+                      : ball.commentaryStatus === "FAILED"
+                      ? "AI commentary temporarily unavailable."
+                      : ball.commentary || "Delivery recorded."}
+                  </p>
                 </div>
               </div>
             ))}

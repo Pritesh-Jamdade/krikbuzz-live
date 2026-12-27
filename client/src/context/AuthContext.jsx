@@ -27,16 +27,8 @@ export function AuthProvider({ children }) {
   };
 
   const signup = async (userData) => {
-    const data = await authService.signup(userData);
-
-    sessionStorage.setItem("token", data.token);
-    sessionStorage.setItem("user", JSON.stringify(data.user));
-
-    setToken(data.token);
-    setUser(data.user);
-
-    return data;
-  };
+  return await authService.signup(userData);
+};
 
   const logout = () => {
     sessionStorage.removeItem("token");
