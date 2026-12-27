@@ -11,8 +11,21 @@ const aiRoutes = require("./routes/aiRoutes");
 
 const app = express();
 
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://krikbuzz-live-fd59zv6sa-pritesh17.vercel.app",
+  "https://krikbuzz-live-teal-five.vercel.app",
+];
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || "http://localhost:5173"
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Not allowed by CORS"));
+  },
+  credentials: true,
 }));
 
 app.use(express.json({ limit: "10kb" }));
